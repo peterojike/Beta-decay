@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>β Decay — Atomic Physics Simulation</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+  :root {
+    --bg: #020a14;
+    --glow-blue: rgba(0,229,255,0.6);
+    --glow-yellow: rgba(255,235,59,0.8);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    font-family: 'Share Tech Mono', monospace;
+    color: #b0e0ff;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.07) 2px, rgba(0,0,0,0.07) 4px);
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  header {
+    width: 100%;
+    padding: 12px 28px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(0,229,255,0.15);
+    background: rgba(0,20,35,0.9);
+    z-index: 10;
+    flex-shrink: 0;
+  }
+
+  .title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1.1rem;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    color: #00e5ff;
+    text-shadow: 0 0 18px var(--glow-blue);
+  }
+  .title span { color: #ffeb3b; text-shadow: 0 0 18px var(--glow-yellow); }
+  .readout { font-size: 0.68rem; color: rgba(0,229,255,0.6); letter-spacing: 0.08em; }
+
+  canvas { display: block; flex-shrink: 0; }
+
+  .controls {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 24px;
+    background: rgba(2,10,20,0.95);
+    border-top: 1px solid rgba(0,229,255,0.12);
+    z-index: 10;
+  }
+
+  button {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    padding: 8px 20px;
+    border: 1px solid rgba(0,229,255,0.5);
+    background: rgba(0,229,255,0.06);
+    color: #00e5ff;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+  button:hover { background: rgba(0,229,255,0.15); box-shadow: 0 0 14px rgba(0,229,255,0.4); }
+
+  button.decay-btn {
+    border-color: rgba(255,235,59,0.6);
+    color: #ffeb3b;
+    background: rgba(255,235,59,0.06);
+    font-size: 0.72rem;
+    padding: 9px 28px;
+  }
+  button.decay-btn:hover { background: rgba(255,235,59,0.14); box-shadow: 0 0 18px rgba(255,235,59,0.5); }
+  button.decay-btn:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+
+  .legend {
+    position: fixed; right: 18px; top: 60px;
+    display: flex; flex-direction: column; gap: 7px;
+    font-size: 0.62rem; letter-spacing: 0.07em; z-index: 10;
+  }
+  .legend-item { display: flex; align-items: center; gap: 8px; opacity: 0.8; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+  .info-panel {
+    position: fixed; left: 18px; top: 60px;
+    font-size: 0.61rem; letter-spacing: 0.05em;
+    line-height: 1.85; color: rgba(176,224,255,0.55);
+    z-index: 10; max-width: 175px;
+  }
+  .info-panel .lbl {
+    color: rgba(0,229,255,0.5); font-size: 0.56rem;
+    display: block; margin-bottom: 3px; letter-spacing: 0.1em;
+  }
+  .decay-eq { margin-top: 10px; font-size: 0.6rem; color: rgba(255,235,59,0.45); line-height: 2.1; }
+
+  #eventLog {
+    position: fixed; left: 18px; bottom: 58px;
+    font-size: 0.58rem; color: rgba(0,229,255,0.5);
+    z-index: 10; line-height: 1.75;
+  }
+  .log-entry { animation: fadeIn 0.35s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; } }
+
+  .slider-wrap {
+    display: flex; flex-direction: column; align-items: center;
+    gap: 3px; font-size: 0.58rem; color: rgba(0,229,255,0.6);
+    letter-spacing: 0.08em;
+  }
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 90px; height: 3px;
+    background: rgba(0,229,255,0.2);
+    border-radius: 2px; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px; height: 12px; border-radius: 50%;
+    background: #00e5ff; box-shadow: 0 0 6px rgba(0,229,255,0.7); cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title"><span>β</span> DECAY SIMULATION</div>
+  <div class="readout" id="headerReadout">CARBON-14 → NITROGEN-14 + β⁻ + ν̄ₑ</div>
+</header>
+
+<canvas id="sim"></canvas>
+
+<div class="legend">
+  <div class="legend-item"><div class="dot" style="background:#ff4e2a;box-shadow:0 0 6px rgba(255,78,42,0.8)"></div>PROTON</div>
+  <div class="legend-item"><div class="dot" style="background:#90a4ae;box-shadow:0 0 4px rgba(176,190,197,0.3)"></div>NEUTRON</div>
+  <div class="legend-item"><div class="dot" style="background:#00e5ff;box-shadow:0 0 6px rgba(0,229,255,0.8);width:7px;height:7px"></div>ELECTRON</div>
+  <div class="legend-item"><div class="dot" style="background:#ffeb3b;box-shadow:0 0 8px rgba(255,235,59,0.9);width:8px;height:8px"></div>β⁻ PARTICLE</div>
+  <div class="legend-item"><div class="dot" style="background:#7c4dff;box-shadow:0 0 6px rgba(124,77,255,0.8);width:6px;height:6px"></div>ANTINEUTRINO</div>
+</div>
+
+<div class="info-panel">
+  <span class="lbl">PROCESS</span>
+  Beta-minus decay: a neutron converts to a proton via the weak nuclear force, releasing a high-energy electron (β⁻) and an electron antineutrino (ν̄ₑ).
+  <div class="decay-eq">
+    n → p⁺ + e⁻ + ν̄ₑ<br>
+    ¹⁴₆C → ¹⁴₇N + β⁻ + ν̄ₑ
+  </div>
+</div>
+
+<div id="eventLog"></div>
+
+<div class="controls">
+  <div class="slider-wrap">
+    <span>SPEED</span>
+    <input type="range" id="speedSlider" min="0.2" max="3" step="0.1" value="1">
+  </div>
+  <button class="decay-btn" id="decayBtn" onclick="triggerDecay()">⚡ TRIGGER DECAY</button>
+  <button onclick="resetSim()">↺ RESET</button>
+  <div class="slider-wrap">
+    <span>ZOOM</span>
+    <input type="range" id="zoomSlider" min="0.5" max="1.8" step="0.05" value="1">
+  </div>
+</div>
+
+<script>
+// ── Canvas setup ─────────────────────────────────────────────────
+const canvas = document.getElementById('sim');
+const ctx    = canvas.getContext('2d');
+let W, H, cx, cy;
+let zoom = 1, simSpeed = 1, time = 0;
+
+// ── Decay state ──────────────────────────────────────────────────
+let decaying = false;
+let decayPhase = 0;   // 0=idle 1=flash 2=emission 3=cooldown
+let decayTimer = 0;
+let decayNeutronIdx = -1;
+
+// ── Particle pools ───────────────────────────────────────────────
+var trailParticles = [];
+var sparkParticles = [];
+var orbitElectrons = [];
+var betaParticle   = null;
+var antineutrino   = null;
+var shockwave      = null;
+
+// ── Nucleus arrays (each entry mutated in-place) ─────────────────
+var protons  = [];
+var neutrons = [];
+var protonCount  = 6;
+var neutronCount = 8;
+
+var PROTON_R  = 13;
+var NEUTRON_R = 12;
+
+// ── Build nucleus ────────────────────────────────────────────────
+function buildNucleus() {
+  protons  = [];
+  neutrons = [];
+  var n = protonCount + neutronCount;
+  var positions = [];
+
+  // Three concentric rings
+  var ringCaps   = [1, 6, 7];
+  var ringRadii  = [0, 22, 40];
+  var placed = 0;
+  for (var ri = 0; ri < ringCaps.length && placed < n; ri++) {
+    var cap   = ringCaps[ri];
+    var count = Math.min(cap, n - placed);
+    for (var i = 0; i < count; i++) {
+      var angle = (count > 1 ? (i / count) * Math.PI * 2 : 0) + ri * 0.45;
+      var r     = ringRadii[ri] + (Math.random() - 0.5) * 4;
+      positions.push({ bx: Math.cos(angle) * r, by: Math.sin(angle) * r });
+      placed++;
+    }
+  }
+  // Overflow: scatter
+  while (placed < n) {
+    var a2 = Math.random() * Math.PI * 2;
+    var r2 = 30 + Math.random() * 14;
+    positions.push({ bx: Math.cos(a2) * r2, by: Math.sin(a2) * r2 });
+    placed++;
+  }
+
+  // Fisher-Yates shuffle
+  for (var idx = positions.length - 1; idx > 0; idx--) {
+    var j2 = Math.floor(Math.random() * (idx + 1));
+    var tmp = positions[idx]; positions[idx] = positions[j2]; positions[j2] = tmp;
+  }
+
+  for (var pi = 0; pi < protonCount; pi++) {
+    protons.push({
+      bx: positions[pi].bx, by: positions[pi].by,
+      wobble: Math.random() * Math.PI * 2,
+      wobbleSpeed: 0.35 + Math.random() * 0.35,
+      isProton: true
+    });
+  }
+  for (var ni = 0; ni < neutronCount; ni++) {
+    neutrons.push({
+      bx: positions[protonCount + ni].bx, by: positions[protonCount + ni].by,
+      wobble: Math.random() * Math.PI * 2,
+      wobbleSpeed: 0.35 + Math.random() * 0.35,
+      isProton: false
+    });
+  }
+}
+
+// ── Build electron shells ─────────────────────────────────────────
+function buildElectronShells() {
+  orbitElectrons = [];
+  // Carbon-14: 6 electrons  (shell1=2, shell2=4)
+  var shellDefs = [
+    { count: 2, radius: 85,  spd: 0.020, tilt: 0.15 },
+    { count: 4, radius: 145, spd: 0.012, tilt: 0.40 }
+  ];
+  for (var si = 0; si < shellDefs.length; si++) {
+    var sh = shellDefs[si];
+    for (var ei = 0; ei < sh.count; ei++) {
+      orbitElectrons.push({
+        shellIdx: si,
+        angle:    (ei / sh.count) * Math.PI * 2 + Math.random() * 0.4,
+        radius:   sh.radius + (Math.random() - 0.5) * 8,
+        orbSpeed: sh.spd * (0.88 + Math.random() * 0.24),
+        tilt:     sh.tilt + (Math.random() - 0.5) * 0.25,
+        phase:    Math.random() * Math.PI * 2
+      });
+    }
+  }
+}
+
+// ── Resize ────────────────────────────────────────────────────────
+function resize() {
+  var hdrH = document.querySelector('header').offsetHeight || 48;
+  W = canvas.width  = window.innerWidth;
+  H = canvas.height = window.innerHeight - hdrH - 56;
+  cx = W / 2;
+  cy = H / 2;
+}
+
+// ── Helpers ───────────────────────────────────────────────────────
+function spawnSparks(x, y, colorStr, count) {
+  for (var i = 0; i < count; i++) {
+    var a = Math.random() * Math.PI * 2;
+    var s = 1.5 + Math.random() * 4.5;
+    sparkParticles.push({
+      x: x, y: y,
+      vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+      life: 1,
+      decay: 0.018 + Math.random() * 0.028,
+      size: 1.5 + Math.random() * 2.5,
+      color: colorStr
+    });
+  }
+}
+
+function addTrail(x, y, colorStr, size, life) {
+  trailParticles.push({ x: x, y: y, life: life, decay: 0.03, size: size, color: colorStr });
+}
+
+function logEvent(msg) {
+  var log = document.getElementById('eventLog');
+  var el  = document.createElement('div');
+  el.className   = 'log-entry';
+  el.textContent = '[T+' + (time * 0.016).toFixed(2) + 's] ' + msg;
+  log.appendChild(el);
+  while (log.children.length > 6) log.removeChild(log.firstChild);
+}
+
+// ── Draw helpers ──────────────────────────────────────────────────
+function drawGrid() {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(0,200,255,0.035)';
+  ctx.lineWidth = 1;
+  var gs = 40;
+  for (var x = 0; x < W; x += gs) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (var y = 0; y < H; y += gs) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  ctx.restore();
+}
+
+function drawOrbitRings() {
+  var radii = [85, 145];
+  var alphas = [0.09, 0.055];
+  for (var i = 0; i < radii.length; i++) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.beginPath();
+    ctx.arc(0, 0, radii[i] * zoom, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(0,229,255,' + alphas[i] + ')';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 9]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+}
+
+function drawNucleon(p, isDecayFlash) {
+  // Mutate wobble directly on the object
+  p.wobble += p.wobbleSpeed * 0.016 * simSpeed;
+  var ox = Math.cos(p.wobble) * 2.2;
+  var oy = Math.sin(p.wobble * 1.3) * 1.8;
+  var px = cx + (p.bx + ox) * zoom;
+  var py = cy + (p.by + oy) * zoom;
+  var r  = Math.max(2, (p.isProton ? PROTON_R : NEUTRON_R) * zoom);
+
+  // Outer glow
+  var glowR = r * 1.85;
+  var glow  = ctx.createRadialGradient(px, py, 0, px, py, glowR);
+  if (isDecayFlash) {
+    var f = 0.4 + 0.4 * Math.abs(Math.sin(decayTimer * 0.18));
+    glow.addColorStop(0, 'rgba(255,235,59,' + (f * 0.6) + ')');
+    glow.addColorStop(1, 'rgba(255,235,59,0)');
+  } else if (p.isProton) {
+    glow.addColorStop(0, 'rgba(255,78,42,0.35)');
+    glow.addColorStop(1, 'rgba(255,78,42,0)');
+  } else {
+    glow.addColorStop(0, 'rgba(176,190,197,0.2)');
+    glow.addColorStop(1, 'rgba(176,190,197,0)');
+  }
+  ctx.beginPath(); ctx.arc(px, py, glowR, 0, Math.PI * 2);
+  ctx.fillStyle = glow; ctx.fill();
+
+  // Core sphere — inner radius must be > 0
+  var inner = ctx.createRadialGradient(px - r * 0.3, py - r * 0.3, r * 0.1, px, py, r);
+  if (isDecayFlash) {
+    inner.addColorStop(0, '#fff9c4');
+    inner.addColorStop(0.55, '#ffeb3b');
+    inner.addColorStop(1, '#5d4e00');
+  } else if (p.isProton) {
+    inner.addColorStop(0, '#ff8c6a');
+    inner.addColorStop(0.55, '#ff4e2a');
+    inner.addColorStop(1, '#7a1500');
+  } else {
+    inner.addColorStop(0, '#e0e8ed');
+    inner.addColorStop(0.55, '#90a4ae');
+    inner.addColorStop(1, '#2e3d46');
+  }
+  ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2);
+  ctx.fillStyle = inner; ctx.fill();
+
+  // Specular
+  ctx.beginPath(); ctx.arc(px - r * 0.28, py - r * 0.28, r * 0.28, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fill();
+
+  // Label
+  ctx.fillStyle = 'rgba(255,255,255,0.72)';
+  ctx.font = 'bold ' + Math.max(6, Math.round(8 * zoom)) + 'px Share Tech Mono';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(p.isProton ? 'p' : 'n', px, py);
+}
+
+function drawNucleus() {
+  for (var pi = 0; pi < protons.length;  pi++) drawNucleon(protons[pi],  false);
+  for (var ni = 0; ni < neutrons.length; ni++) drawNucleon(neutrons[ni], ni === decayNeutronIdx && decayPhase === 1);
+}
+
+function drawElectrons() {
+  for (var i = 0; i < orbitElectrons.length; i++) {
+    var e = orbitElectrons[i];
+    e.angle += e.orbSpeed * simSpeed;
+    var ex = cx + Math.cos(e.angle) * e.radius * zoom;
+    var ey = cy + Math.sin(e.angle + e.phase * 0.08) * e.radius * zoom * (0.28 + e.tilt);
+
+    if (Math.random() < 0.25) addTrail(ex, ey, '0,229,255', 1.2, 0.55);
+
+    var rg = Math.max(1, 9 * zoom);
+    var g  = ctx.createRadialGradient(ex, ey, 0, ex, ey, rg);
+    g.addColorStop(0, 'rgba(0,229,255,0.75)');
+    g.addColorStop(1, 'rgba(0,229,255,0)');
+    ctx.beginPath(); ctx.arc(ex, ey, rg, 0, Math.PI * 2);
+    ctx.fillStyle = g; ctx.fill();
+
+    ctx.beginPath(); ctx.arc(ex, ey, Math.max(1, 3.2 * zoom), 0, Math.PI * 2);
+    ctx.fillStyle = '#00e5ff'; ctx.fill();
+  }
+}
+
+function drawBetaParticle() {
+  if (!betaParticle) return;
+  var x = betaParticle.x, y = betaParticle.y;
+  if (Math.random() < 0.75) addTrail(x, y, '255,235,59', 3 + Math.random() * 2, 0.85);
+
+  var g = ctx.createRadialGradient(x, y, 0, x, y, 22);
+  g.addColorStop(0,   'rgba(255,235,59,0.92)');
+  g.addColorStop(0.4, 'rgba(255,190,0,0.4)');
+  g.addColorStop(1,   'rgba(255,120,0,0)');
+  ctx.beginPath(); ctx.arc(x, y, 22, 0, Math.PI * 2);
+  ctx.fillStyle = g; ctx.fill();
+
+  ctx.save();
+  ctx.shadowBlur = 14; ctx.shadowColor = '#ffeb3b';
+  ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffeb3b'; ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.font = 'bold 8px Share Tech Mono';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('β⁻', x, y + 17);
+}
+
+function drawAntineutrino() {
+  if (!antineutrino) return;
+  var x = antineutrino.x, y = antineutrino.y;
+  if (Math.random() < 0.35) addTrail(x, y, '124,77,255', 1.5, 0.5);
+
+  var g = ctx.createRadialGradient(x, y, 0, x, y, 13);
+  g.addColorStop(0, 'rgba(124,77,255,0.65)');
+  g.addColorStop(1, 'rgba(124,77,255,0)');
+  ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2);
+  ctx.fillStyle = g; ctx.fill();
+
+  ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+  ctx.fillStyle = '#9c6fff'; ctx.fill();
+
+  ctx.fillStyle = 'rgba(180,140,255,0.8)';
+  ctx.font = '7px Share Tech Mono';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('ν̄ₑ', x, y + 13);
+}
+
+function drawShockwave() {
+  if (!shockwave) return;
+  shockwave.r     += 3.2 * simSpeed;
+  shockwave.alpha -= 0.014 * simSpeed;
+  if (shockwave.alpha <= 0) { shockwave = null; return; }
+  ctx.beginPath(); ctx.arc(cx, cy, shockwave.r, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,235,59,' + shockwave.alpha + ')';
+  ctx.lineWidth = 2; ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, shockwave.r * 0.65, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,80,0,' + (shockwave.alpha * 0.45) + ')';
+  ctx.lineWidth = 1; ctx.stroke();
+}
+
+function drawExcitationRings() {
+  if (decayPhase !== 1) return;
+  var intensity = Math.abs(Math.sin(decayTimer * 0.16));
+  ctx.save(); ctx.translate(cx, cy);
+  for (var i = 0; i < 3; i++) {
+    var r = (62 + i * 16) * zoom;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,235,59,' + (intensity * (0.28 - i * 0.07)) + ')';
+    ctx.lineWidth = 1.5; ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawTrails() {
+  for (var i = trailParticles.length - 1; i >= 0; i--) {
+    var p = trailParticles[i];
+    p.life -= p.decay * simSpeed;
+    if (p.life <= 0) { trailParticles.splice(i, 1); continue; }
+    var r = Math.max(0.1, p.size * p.life);
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(' + p.color + ',' + (p.life * 0.55) + ')';
+    ctx.fill();
+  }
+}
+
+function drawSparks() {
+  for (var i = sparkParticles.length - 1; i >= 0; i--) {
+    var p = sparkParticles[i];
+    p.x += p.vx * simSpeed; p.y += p.vy * simSpeed;
+    p.vx *= 0.91; p.vy *= 0.91;
+    p.life -= p.decay * simSpeed;
+    if (p.life <= 0) { sparkParticles.splice(i, 1); continue; }
+    var r = Math.max(0.1, p.size * p.life);
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(' + p.color + ',' + p.life + ')';
+    ctx.fill();
+  }
+}
+
+function drawLabel() {
+  var label = protonCount === 6 ? '14C' : '14N';
+  var color = protonCount === 6 ? 'rgba(255,110,60,0.75)' : 'rgba(60,200,255,0.75)';
+  ctx.font = 'bold ' + Math.round(11 * zoom) + 'px Orbitron, monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.fillStyle = color;
+  ctx.fillText(label, cx, cy + 50 * zoom);
+}
+
+// ── Decay control ─────────────────────────────────────────────────
+function triggerDecay() {
+  if (decaying) return;
+  decaying = true;
+  decayPhase = 1;
+  decayTimer = 0;
+  decayNeutronIdx = neutrons.length - 1;
+  document.getElementById('decayBtn').disabled = true;
+  logEvent('* NEUTRON EXCITATION DETECTED');
+}
+
+function resetSim() {
+  protonCount  = 6;
+  neutronCount = 8;
+  decaying = false; decayPhase = 0; decayTimer = 0;
+  decayNeutronIdx = -1;
+  betaParticle = null; antineutrino = null; shockwave = null;
+  trailParticles = []; sparkParticles = [];
+  buildNucleus();
+  buildElectronShells();
+  document.getElementById('headerReadout').textContent = 'CARBON-14 → NITROGEN-14 + β⁻ + ν̄ₑ';
+  var btn = document.getElementById('decayBtn');
+  btn.disabled = false;
+  btn.textContent = '⚡ TRIGGER DECAY';
+  document.getElementById('eventLog').innerHTML = '';
+  logEvent('* SYSTEM RESET — C-14 LOADED');
+}
+
+function updateDecay() {
+  if (!decaying) return;
+  decayTimer += simSpeed;
+
+  if (decayPhase === 1 && decayTimer > 65) {
+    decayPhase = 2; decayTimer = 0;
+
+    var angle1 = -Math.PI * 0.28;
+    var angle2 =  Math.PI * 0.55;
+    betaParticle = { x: cx, y: cy, vx: Math.cos(angle1) * 3.5, vy: Math.sin(angle1) * 3.5 };
+    antineutrino = { x: cx, y: cy, vx: Math.cos(angle2) * 4.8, vy: Math.sin(angle2) * 4.8 };
+    shockwave = { r: 12, alpha: 0.88 };
+    spawnSparks(cx, cy, '255,235,59', 22);
+    spawnSparks(cx, cy, '255,90,0',   10);
+
+    neutronCount--;
+    protonCount++;
+    decayNeutronIdx = -1;
+    buildNucleus();
+
+    document.getElementById('headerReadout').textContent = 'DECAY IN PROGRESS — N-14 FORMING';
+    logEvent('* n → p+ CONVERSION VIA WEAK FORCE');
+    logEvent('* β⁻ PARTICLE EMITTED');
+    logEvent('* ELECTRON ANTINEUTRINO EMITTED');
+  }
+
+  if (decayPhase === 2) {
+    if (betaParticle) {
+      betaParticle.x += betaParticle.vx * simSpeed;
+      betaParticle.y += betaParticle.vy * simSpeed;
+      betaParticle.vx += 0.012 * simSpeed;
+      betaParticle.vy -= 0.006 * simSpeed;
+    }
+    if (antineutrino) {
+      antineutrino.x += antineutrino.vx * simSpeed;
+      antineutrino.y += antineutrino.vy * simSpeed;
+    }
+
+    var pad  = 60;
+    var bGone = !betaParticle ||
+      betaParticle.x < -pad || betaParticle.x > W + pad ||
+      betaParticle.y < -pad || betaParticle.y > H + pad;
+    var aGone = !antineutrino ||
+      antineutrino.x < -pad || antineutrino.x > W + pad ||
+      antineutrino.y < -pad || antineutrino.y > H + pad;
+
+    if (bGone) betaParticle = null;
+    if (aGone) antineutrino = null;
+
+    if (bGone && aGone && decayTimer > 100) {
+      decayPhase = 3; decayTimer = 0;
+      // Add 7th electron for nitrogen
+      orbitElectrons.push({
+        shellIdx: 1,
+        angle:    Math.random() * Math.PI * 2,
+        radius:   145 + (Math.random() - 0.5) * 8,
+        orbSpeed: 0.012,
+        tilt:     0.4,
+        phase:    Math.random() * Math.PI * 2
+      });
+      document.getElementById('headerReadout').textContent = 'N-14 STABLE — DECAY COMPLETE';
+      logEvent('* PARTICLES ESCAPED NUCLEUS');
+      logEvent('* C-14 → N-14 TRANSMUTATION COMPLETE');
+    }
+  }
+
+  if (decayPhase === 3 && decayTimer > 70) {
+    decayPhase = 0; decaying = false;
+    document.getElementById('decayBtn').textContent = '✓ DECAY COMPLETE';
+  }
+}
+
+// ── Main loop ─────────────────────────────────────────────────────
+function frame() {
+  simSpeed = parseFloat(document.getElementById('speedSlider').value);
+  zoom     = parseFloat(document.getElementById('zoomSlider').value);
+
+  ctx.clearRect(0, 0, W, H);
+  drawGrid();
+  drawOrbitRings();
+  drawTrails();
+  drawSparks();
+  drawNucleus();
+  drawElectrons();
+  drawExcitationRings();
+  drawShockwave();
+  drawBetaParticle();
+  drawAntineutrino();
+  drawLabel();
+  updateDecay();
+  time++;
+  requestAnimationFrame(frame);
+}
+
+// ── Init ──────────────────────────────────────────────────────────
+window.addEventListener('resize', resize);
+resize();
+buildNucleus();
+buildElectronShells();
+logEvent('* SYSTEM INITIALIZED — C-14 LOADED');
+logEvent('* PRESS TRIGGER DECAY TO BEGIN');
+frame();
+</script>
+</body>
+</html>
